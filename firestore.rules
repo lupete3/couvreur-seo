@@ -160,6 +160,11 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/clients/$(clientId)).data.ownerId == request.auth.uid;
     }
 
+    function ownsParentClientAfter(clientId) {
+      return existsAfter(/databases/$(database)/documents/clients/$(clientId))
+        && getAfter(/databases/$(database)/documents/clients/$(clientId)).data.ownerId == request.auth.uid;
+    }
+
     // Profil privé du freelance (PII isolée par propriétaire)
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
@@ -220,7 +225,7 @@ service cloud.firestore {
           && isValidId(itemId)
           && isValidAuditItem(incoming(), clientId)
           && incoming().updatedAt == request.time
-          && ownsParentClient(clientId);
+          && ownsParentClientAfter(clientId);
         allow update: if isVerifiedUser()
           && isValidId(clientId)
           && isValidId(itemId)
