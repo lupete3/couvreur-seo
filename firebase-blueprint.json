@@ -1,0 +1,144 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil privé du freelance SEO utilisant ToitLocal.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "agencyName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "agencyName", "email", "phone", "createdAt", "updatedAt"]
+    },
+    "RooferClient": {
+      "title": "RooferClient",
+      "description": "Fiche d'un artisan couvreur suivie par le freelance.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "city": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "postalCode": { "type": "string", "maxLength": 12 },
+        "address": { "type": "string", "maxLength": 260 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "website": { "type": "string", "maxLength": 260 },
+        "departments": { "type": "string", "maxLength": 180 },
+        "services": { "type": "string", "maxLength": 260 },
+        "placeId": { "type": "string", "maxLength": 200 },
+        "siret": { "type": "string", "maxLength": 30 },
+        "targetRating": { "type": "number" },
+        "manualRating": { "type": "number" },
+        "manualReviewCount": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "auditDoneCount": { "type": "number" },
+        "auditTotalCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["a_optimiser", "priorite_avis", "suivi_actif", "complet"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "city",
+        "postalCode",
+        "address",
+        "phone",
+        "website",
+        "departments",
+        "services",
+        "placeId",
+        "siret",
+        "targetRating",
+        "manualRating",
+        "manualReviewCount",
+        "notes",
+        "auditDoneCount",
+        "auditTotalCount",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AuditItem": {
+      "title": "AuditItem",
+      "description": "Point de contrôle SEO local ou annuaire citation NAP pour un couvreur.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["gbp", "annuaire", "site"] },
+        "label": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["a_faire", "en_cours", "valide", "incoherence"] },
+        "profileUrl": { "type": "string", "maxLength": 320 },
+        "note": { "type": "string", "maxLength": 500 },
+        "sortOrder": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "clientId", "category", "label", "description", "status", "profileUrl", "note", "sortOrder", "updatedAt"]
+    },
+    "LoggedReview": {
+      "title": "LoggedReview",
+      "description": "Avis client suivi par le freelance avec brouillon de réponse.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "maxLength": 2000 },
+        "reviewDate": { "type": "string", "maxLength": 40 },
+        "replyDraft": { "type": "string", "maxLength": 2000 },
+        "replyStatus": { "type": "string", "enum": ["a_repondre", "brouillon", "repondu"] },
+        "source": { "type": "string", "enum": ["manuel", "google"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "clientId", "authorName", "rating", "comment", "reviewDate", "replyDraft", "replyStatus", "source", "createdAt", "updatedAt"]
+    },
+    "GooglePostDraft": {
+      "title": "GooglePostDraft",
+      "description": "Publication Google Business Profile préparée pour un couvreur.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "ctaType": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["brouillon", "publie"] },
+        "targetDate": { "type": "string", "maxLength": 30 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "clientId", "title", "body", "ctaType", "status", "targetDate", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil privé du freelance authentifié (PII isolée par propriétaire)."
+    },
+    "/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/RooferClient" },
+      "description": "Portefeuille de clients couvreurs appartenant au freelance."
+    },
+    "/clients/{clientId}/auditItems/{itemId}": {
+      "schema": { "$ref": "#/entities/AuditItem" },
+      "description": "Points de contrôle GBP, annuaires NAP français et SEO local liés au client."
+    },
+    "/clients/{clientId}/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/LoggedReview" },
+      "description": "Suivi des avis et brouillons de réponses rédigées pour le client."
+    },
+    "/clients/{clientId}/posts/{postId}": {
+      "schema": { "$ref": "#/entities/GooglePostDraft" },
+      "description": "Brouillons et historique des Google Posts saisonniers du client."
+    }
+  }
+}

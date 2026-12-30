@@ -1,0 +1,306 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Filet de sécurité global : refus par défaut
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isFiniteNum(val, minVal, maxVal) {
+      return (val is int || val is float) && val >= minVal && val <= maxVal;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'agencyName', 'email', 'phone', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'agencyName', 'email', 'phone', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && isStr(data.displayName, 0, 120)
+        && isStr(data.agencyName, 0, 120)
+        && isStr(data.email, 0, 200)
+        && isStr(data.phone, 0, 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRooferClient(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'city', 'postalCode', 'address', 'phone', 'website',
+          'departments', 'services', 'placeId', 'siret', 'targetRating',
+          'manualRating', 'manualReviewCount', 'notes', 'auditDoneCount',
+          'auditTotalCount', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'city', 'postalCode', 'address', 'phone', 'website',
+          'departments', 'services', 'placeId', 'siret', 'targetRating',
+          'manualRating', 'manualReviewCount', 'notes', 'auditDoneCount',
+          'auditTotalCount', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isStr(data.name, 1, 140)
+        && isStr(data.city, 1, 100)
+        && isStr(data.postalCode, 0, 12)
+        && isStr(data.address, 0, 260)
+        && isStr(data.phone, 0, 40)
+        && isStr(data.website, 0, 260)
+        && isStr(data.departments, 0, 180)
+        && isStr(data.services, 0, 260)
+        && isStr(data.placeId, 0, 200)
+        && isStr(data.siret, 0, 30)
+        && isFiniteNum(data.targetRating, 1, 5)
+        && isFiniteNum(data.manualRating, 0, 5)
+        && isFiniteNum(data.manualReviewCount, 0, 1000000)
+        && isStr(data.notes, 0, 1000)
+        && isFiniteNum(data.auditDoneCount, 0, 200)
+        && isFiniteNum(data.auditTotalCount, 0, 200)
+        && data.status in ['a_optimiser', 'priorite_avis', 'suivi_actif', 'complet']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditItem(data, clientId) {
+      return data.keys().hasAll([
+          'ownerId', 'clientId', 'category', 'label', 'description',
+          'status', 'profileUrl', 'note', 'sortOrder', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'clientId', 'category', 'label', 'description',
+          'status', 'profileUrl', 'note', 'sortOrder', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.clientId)
+        && data.clientId == clientId
+        && data.category in ['gbp', 'annuaire', 'site']
+        && isStr(data.label, 1, 140)
+        && isStr(data.description, 0, 300)
+        && data.status in ['a_faire', 'en_cours', 'valide', 'incoherence']
+        && isStr(data.profileUrl, 0, 320)
+        && isStr(data.note, 0, 500)
+        && isFiniteNum(data.sortOrder, 0, 1000)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLoggedReview(data, clientId) {
+      return data.keys().hasAll([
+          'ownerId', 'clientId', 'authorName', 'rating', 'comment',
+          'reviewDate', 'replyDraft', 'replyStatus', 'source',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'clientId', 'authorName', 'rating', 'comment',
+          'reviewDate', 'replyDraft', 'replyStatus', 'source',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.clientId)
+        && data.clientId == clientId
+        && isStr(data.authorName, 1, 120)
+        && isFiniteNum(data.rating, 1, 5)
+        && isStr(data.comment, 0, 2000)
+        && isStr(data.reviewDate, 0, 40)
+        && isStr(data.replyDraft, 0, 2000)
+        && data.replyStatus in ['a_repondre', 'brouillon', 'repondu']
+        && data.source in ['manuel', 'google']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGooglePostDraft(data, clientId) {
+      return data.keys().hasAll([
+          'ownerId', 'clientId', 'title', 'body', 'ctaType',
+          'status', 'targetDate', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'clientId', 'title', 'body', 'ctaType',
+          'status', 'targetDate', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.clientId)
+        && data.clientId == clientId
+        && isStr(data.title, 1, 140)
+        && isStr(data.body, 1, 2000)
+        && isStr(data.ctaType, 0, 40)
+        && data.status in ['brouillon', 'publie']
+        && isStr(data.targetDate, 0, 30)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function ownsParentClient(clientId) {
+      return exists(/databases/$(database)/documents/clients/$(clientId))
+        && get(/databases/$(database)/documents/clients/$(clientId)).data.ownerId == request.auth.uid;
+    }
+
+    // Profil privé du freelance (PII isolée par propriétaire)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'agencyName', 'email', 'phone', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // Portefeuille de clients couvreurs
+    match /clients/{clientId} {
+      allow get: if isSignedIn() && isValidId(clientId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(clientId)
+        && isValidRooferClient(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(clientId)
+        && existing().ownerId == request.auth.uid
+        && isValidRooferClient(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'city', 'postalCode', 'address', 'phone', 'website',
+            'departments', 'services', 'placeId', 'siret', 'targetRating',
+            'manualRating', 'manualReviewCount', 'notes', 'status', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'auditDoneCount', 'auditTotalCount', 'status', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerifiedUser() && isValidId(clientId) && existing().ownerId == request.auth.uid;
+
+      // Points d'audit SEO local et annuaires NAP
+      match /auditItems/{itemId} {
+        allow get: if isSignedIn() && isValidId(clientId) && isValidId(itemId) && existing().ownerId == request.auth.uid && ownsParentClient(clientId);
+        allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid && ownsParentClient(clientId);
+        allow create: if isVerifiedUser()
+          && isValidId(clientId)
+          && isValidId(itemId)
+          && isValidAuditItem(incoming(), clientId)
+          && incoming().updatedAt == request.time
+          && ownsParentClient(clientId);
+        allow update: if isVerifiedUser()
+          && isValidId(clientId)
+          && isValidId(itemId)
+          && existing().ownerId == request.auth.uid
+          && isValidAuditItem(incoming(), clientId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().clientId == existing().clientId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'profileUrl', 'note', 'updatedAt'
+          ])
+          && ownsParentClient(clientId);
+        allow delete: if isVerifiedUser()
+          && isValidId(clientId)
+          && isValidId(itemId)
+          && existing().ownerId == request.auth.uid
+          && ownsParentClient(clientId);
+      }
+
+      // Avis clients et brouillons de réponses
+      match /reviews/{reviewId} {
+        allow get: if isSignedIn() && isValidId(clientId) && isValidId(reviewId) && existing().ownerId == request.auth.uid && ownsParentClient(clientId);
+        allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid && ownsParentClient(clientId);
+        allow create: if isVerifiedUser()
+          && isValidId(clientId)
+          && isValidId(reviewId)
+          && isValidLoggedReview(incoming(), clientId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && ownsParentClient(clientId);
+        allow update: if isVerifiedUser()
+          && isValidId(clientId)
+          && isValidId(reviewId)
+          && existing().ownerId == request.auth.uid
+          && isValidLoggedReview(incoming(), clientId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().clientId == existing().clientId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'authorName', 'rating', 'comment', 'reviewDate', 'replyDraft', 'replyStatus', 'updatedAt'
+          ])
+          && ownsParentClient(clientId);
+        allow delete: if isVerifiedUser()
+          && isValidId(clientId)
+          && isValidId(reviewId)
+          && existing().ownerId == request.auth.uid
+          && ownsParentClient(clientId);
+      }
+
+      // Google Posts saisonniers
+      match /posts/{postId} {
+        allow get: if isSignedIn() && isValidId(clientId) && isValidId(postId) && existing().ownerId == request.auth.uid && ownsParentClient(clientId);
+        allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid && ownsParentClient(clientId);
+        allow create: if isVerifiedUser()
+          && isValidId(clientId)
+          && isValidId(postId)
+          && isValidGooglePostDraft(incoming(), clientId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && ownsParentClient(clientId);
+        allow update: if isVerifiedUser()
+          && isValidId(clientId)
+          && isValidId(postId)
+          && existing().ownerId == request.auth.uid
+          && isValidGooglePostDraft(incoming(), clientId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().clientId == existing().clientId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'body', 'ctaType', 'status', 'targetDate', 'updatedAt'
+          ])
+          && ownsParentClient(clientId);
+        allow delete: if isVerifiedUser()
+          && isValidId(clientId)
+          && isValidId(postId)
+          && existing().ownerId == request.auth.uid
+          && ownsParentClient(clientId);
+      }
+    }
+  }
+}
