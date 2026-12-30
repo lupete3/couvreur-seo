@@ -1,6 +1,14 @@
 import {Printer} from 'lucide-react';
-import type {AuditItem, GooglePostDraft, LoggedReview, RooferClient, UserProfile} from '../types';
-import {AUDIT_STATUS_LABELS} from '../lib/roofingPresets';
+import type {
+  AuditItem,
+  GooglePostDraft,
+  KeywordGridEntry,
+  LoggedReview,
+  ReviewSnapshot,
+  RooferClient,
+  UserProfile,
+} from '../types';
+import {AUDIT_STATUS_LABELS, formatMonthKeyLabel} from '../lib/roofingPresets';
 
 interface ReportViewProps {
   client: RooferClient;
@@ -8,9 +16,19 @@ interface ReportViewProps {
   auditItems: AuditItem[];
   reviews: LoggedReview[];
   posts: GooglePostDraft[];
+  snapshots: ReviewSnapshot[];
+  keywords: KeywordGridEntry[];
 }
 
-export function ReportView({client, profile, auditItems, reviews, posts}: ReportViewProps) {
+export function ReportView({
+  client,
+  profile,
+  auditItems,
+  reviews,
+  posts,
+  snapshots,
+  keywords,
+}: ReportViewProps) {
   const doneCount = auditItems.filter((i) => i.status === 'valide').length;
   const pct = auditItems.length > 0 ? Math.round((doneCount / auditItems.length) * 100) : 0;
   const pendingItems = auditItems.filter((i) => i.status !== 'valide').slice(0, 8);
@@ -19,6 +37,13 @@ export function ReportView({client, profile, auditItems, reviews, posts}: Report
   const dateLabel = new Intl.DateTimeFormat('fr-FR', {month: 'long', year: 'numeric'}).format(
     new Date()
   );
+  const recentSnapshots = [...snapshots]
+    .sort((a, b) => a.monthKey.localeCompare(b.monthKey))
+    .slice(-6);
+  const snapDelta =
+    recentSnapshots.length >= 2
+      ? recentSnapshots[recentSnapshots.length - 1].reviewCount - recentSnapshots[0].reviewCount
+      : null;
 
   return (
     <div className="space-y-4">
@@ -138,6 +163,93 @@ export function ReportView({client, profile, auditItems, reviews, posts}: Report
             </p>
           )}
         </section>
+
+        {/* Évolution mensuelle des avis */}
+        {recentSnapshots.length > 0 && (
+          <section className="pt-4 border-t border-[#E2E8F0] space-y-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="font-display text-base font-semibold text-[#0F172A]">
+                Évolution mensuelle des avis
+              </h3>
+              {snapDelta !== null && (
+                <span className="text-xs font-medium text-[#16A34A] tabular-nums">
+                  Variation sur la période : {snapDelta > 0 ? `+${snapDelta}` : snapDelta} avis
+                </span>
+              )}
+            </div>
+            <table className="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr className="border-b border-[#E2E8F0] text-xs text-[#64748B]">
+                  <th className="py-2 pr-4">Mois</th>
+                  <th className="py-2 px-2 text-right">Note Google</th>
+                  <th className="py-2 px-2 text-right">Total avis</th>
+                  <th className="py-2 pl-2">Remarque</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E2E8F0]">
+                {recentSnapshots.map((s) => (
+                  <tr key={s.id}>
+                    <td className="py-2 pr-4 font-medium text-[#0F172A] whitespace-nowrap">
+                      {formatMonthKeyLabel(s.monthKey)}
+                    </td>
+                    <td className="py-2 px-2 text-right tabular-nums">
+                      {s.rating > 0 ? `${s.rating.toFixed(1).replace('.', ',')} / 5` : '—'}
+                    </td>
+                    <td className="py-2 px-2 text-right tabular-nums font-medium text-[#0F172A]">
+                      {s.reviewCount}
+                    </td>
+                    <td className="py-2 pl-2 text-xs text-[#64748B]">{s.note || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
+
+        {/* Positions locales suivies */}
+        {keywords.length > 0 && (
+          <section className="pt-4 border-t border-[#E2E8F0] space-y-3">
+            <h3 className="font-display text-base font-semibold text-[#0F172A]">
+              Positions locales suivies (grille 3×3 Google Maps)
+            </h3>
+            <table className="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr className="border-b border-[#E2E8F0] text-xs text-[#64748B]">
+                  <th className="py-2 pr-4">Mot-clé local</th>
+                  <th className="py-2 px-2 text-right">Rang moyen</th>
+                  <th className="py-2 px-2 text-right">Zones Top 3</th>
+                  <th className="py-2 pl-2 text-right">Dernier relevé</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E2E8F0]">
+                {keywords.map((kw) => {
+                  const valid = kw.ranks.filter((r) => r >= 1 && r <= 100);
+                  const top3 = valid.filter((r) => r <= 3).length;
+                  const avg =
+                    valid.length > 0
+                      ? (valid.reduce((sum, r) => sum + r, 0) / valid.length)
+                          .toFixed(1)
+                          .replace('.', ',')
+                      : null;
+                  return (
+                    <tr key={kw.id}>
+                      <td className="py-2 pr-4 font-medium text-[#0F172A]">{kw.keyword}</td>
+                      <td className="py-2 px-2 text-right tabular-nums">
+                        {avg ? `#${avg}` : 'NC'}
+                      </td>
+                      <td className="py-2 px-2 text-right tabular-nums text-[#16A34A] font-medium">
+                        {top3} / 9
+                      </td>
+                      <td className="py-2 pl-2 text-right text-xs text-[#64748B] tabular-nums">
+                        {kw.checkedDate || '—'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </section>
+        )}
       </article>
     </div>
   );

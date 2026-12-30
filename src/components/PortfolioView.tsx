@@ -1,7 +1,7 @@
 import {useMemo, useState} from 'react';
-import {ArrowRight, Plus, QrCode, Search, Star, Trash2} from 'lucide-react';
+import {ArrowRight, Download, Plus, QrCode, Search, Star, Trash2} from 'lucide-react';
 import type {ClientStatus, RooferClient} from '../types';
-import {CLIENT_STATUS_LABELS} from '../lib/roofingPresets';
+import {CLIENT_STATUS_LABELS, exportClientsToCsv} from '../lib/roofingPresets';
 
 interface PortfolioViewProps {
   clients: RooferClient[];
@@ -106,21 +106,32 @@ export function PortfolioView({
           />
         </div>
 
-        <div className="flex items-center gap-1 p-1 bg-[#E2E8F0]/70 rounded-lg overflow-x-auto">
-          {FILTER_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => setStatusFilter(opt.value)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap shrink-0 transition-colors cursor-pointer min-h-[34px] ${
-                statusFilter === opt.value
-                  ? 'bg-white text-[#0F172A] shadow-sm'
-                  : 'text-[#475569] hover:text-[#0F172A]'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
+        <div className="flex items-center gap-2 overflow-x-auto">
+          <div className="flex items-center gap-1 p-1 bg-[#E2E8F0]/70 rounded-lg overflow-x-auto">
+            {FILTER_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => setStatusFilter(opt.value)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap shrink-0 transition-colors cursor-pointer min-h-[34px] ${
+                  statusFilter === opt.value
+                    ? 'bg-white text-[#0F172A] shadow-sm'
+                    : 'text-[#475569] hover:text-[#0F172A]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            disabled={filtered.length === 0}
+            onClick={() => exportClientsToCsv(filtered)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-[#CBD5E1] text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC] hover:border-[#1E3A5F] disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer min-h-[42px]"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Exporter CSV
+          </button>
         </div>
       </div>
 

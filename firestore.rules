@@ -155,6 +155,57 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidReviewSnapshot(data, clientId) {
+      return data.keys().hasAll([
+          'ownerId', 'clientId', 'monthKey', 'rating', 'reviewCount',
+          'note', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'clientId', 'monthKey', 'rating', 'reviewCount',
+          'note', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.clientId)
+        && data.clientId == clientId
+        && data.monthKey is string
+        && data.monthKey.size() == 7
+        && data.monthKey.matches('^\\d{4}-\\d{2}$')
+        && isFiniteNum(data.rating, 0, 5)
+        && isFiniteNum(data.reviewCount, 0, 1000000)
+        && isStr(data.note, 0, 300)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidKeywordGridEntry(data, clientId) {
+      return data.keys().hasAll([
+          'ownerId', 'clientId', 'keyword', 'zoneLabels', 'ranks',
+          'checkedDate', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'clientId', 'keyword', 'zoneLabels', 'ranks',
+          'checkedDate', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.clientId)
+        && data.clientId == clientId
+        && isStr(data.keyword, 1, 120)
+        && data.zoneLabels is list
+        && data.zoneLabels.size() == 9
+        && data.zoneLabels[0] is string
+        && data.zoneLabels[0].size() <= 40
+        && data.ranks is list
+        && data.ranks.size() == 9
+        && (data.ranks[0] is int || data.ranks[0] is float)
+        && data.ranks[0] >= 0
+        && data.ranks[0] <= 100
+        && isStr(data.checkedDate, 0, 20)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function ownsParentClient(clientId) {
       return exists(/databases/$(database)/documents/clients/$(clientId))
         && get(/databases/$(database)/documents/clients/$(clientId)).data.ownerId == request.auth.uid;
@@ -303,6 +354,69 @@ service cloud.firestore {
         allow delete: if isVerifiedUser()
           && isValidId(clientId)
           && isValidId(postId)
+          && existing().ownerId == request.auth.uid
+          && ownsParentClient(clientId);
+      }
+
+      // Historique mensuel chiffré des avis Google
+      match /reviewSnapshots/{snapshotId} {
+        allow get: if isSignedIn() && isValidId(clientId) && isValidId(snapshotId) && existing().ownerId == request.auth.uid && ownsParentClient(clientId);
+        allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid && ownsParentClient(clientId);
+        allow create: if isVerifiedUser()
+          && isValidId(clientId)
+          && isValidId(snapshotId)
+          && isValidReviewSnapshot(incoming(), clientId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && ownsParentClient(clientId);
+        allow update: if isVerifiedUser()
+          && isValidId(clientId)
+          && isValidId(snapshotId)
+          && existing().ownerId == request.auth.uid
+          && isValidReviewSnapshot(incoming(), clientId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().clientId == existing().clientId
+          && incoming().monthKey == existing().monthKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'rating', 'reviewCount', 'note', 'updatedAt'
+          ])
+          && ownsParentClient(clientId);
+        allow delete: if isVerifiedUser()
+          && isValidId(clientId)
+          && isValidId(snapshotId)
+          && existing().ownerId == request.auth.uid
+          && ownsParentClient(clientId);
+      }
+
+      // Grille locale 3x3 de suivi des mots-clés sur Google Maps
+      match /keywordGrid/{keywordId} {
+        allow get: if isSignedIn() && isValidId(clientId) && isValidId(keywordId) && existing().ownerId == request.auth.uid && ownsParentClient(clientId);
+        allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid && ownsParentClient(clientId);
+        allow create: if isVerifiedUser()
+          && isValidId(clientId)
+          && isValidId(keywordId)
+          && isValidKeywordGridEntry(incoming(), clientId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && ownsParentClient(clientId);
+        allow update: if isVerifiedUser()
+          && isValidId(clientId)
+          && isValidId(keywordId)
+          && existing().ownerId == request.auth.uid
+          && isValidKeywordGridEntry(incoming(), clientId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().clientId == existing().clientId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'keyword', 'zoneLabels', 'ranks', 'checkedDate', 'updatedAt'
+          ])
+          && ownsParentClient(clientId);
+        allow delete: if isVerifiedUser()
+          && isValidId(clientId)
+          && isValidId(keywordId)
           && existing().ownerId == request.auth.uid
           && ownsParentClient(clientId);
       }

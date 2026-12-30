@@ -14,6 +14,7 @@ import {
   QrCode,
   Settings,
   Star,
+  TrendingUp,
   Users,
 } from 'lucide-react';
 import type {
@@ -21,10 +22,12 @@ import type {
   AuditItem,
   AuditStatus,
   GooglePostDraft,
+  KeywordGridEntry,
   LivePlaceData,
   LoggedReview,
   PostStatus,
   ReplyStatus,
+  ReviewSnapshot,
   RooferClient,
   UserProfile,
 } from './types';
@@ -32,20 +35,27 @@ import {auth, googleProvider} from './lib/firebase';
 import {
   createClientWithDefaultAudit,
   createGooglePost,
+  createKeywordGridEntry,
   createLoggedReview,
   deleteClientRecord,
   deleteGooglePost,
+  deleteKeywordGridEntry,
   deleteLoggedReview,
+  deleteReviewSnapshot,
   ensureUserProfile,
   listAuditItems,
   listClients,
   listGooglePosts,
+  listKeywordGrid,
   listLoggedReviews,
+  listReviewSnapshots,
   updateAuditItemAndSyncCount,
   updateClientDetails,
   updateGooglePost,
+  updateKeywordGridEntry,
   updateLoggedReview,
   updateUserProfile,
+  upsertReviewSnapshot,
   type CreateClientInput,
 } from './lib/firestoreService';
 import {buildGoogleReviewUrl, CLIENT_STATUS_LABELS} from './lib/roofingPresets';
@@ -55,6 +65,7 @@ import {ClientFormModal} from './components/ClientFormModal';
 import {ClientMapPanel} from './components/ClientMapPanel';
 import {AuditSection} from './components/AuditSection';
 import {ReviewsSection} from './components/ReviewsSection';
+import {GrowthSection} from './components/GrowthSection';
 import {CollectSection} from './components/CollectSection';
 import {PostsSection} from './components/PostsSection';
 import {ReportView} from './components/ReportView';
@@ -77,6 +88,8 @@ export default function App() {
   const [auditItems, setAuditItems] = useState<AuditItem[]>([]);
   const [reviews, setReviews] = useState<LoggedReview[]>([]);
   const [posts, setPosts] = useState<GooglePostDraft[]>([]);
+  const [snapshots, setSnapshots] = useState<ReviewSnapshot[]>([]);
+  const [keywords, setKeywords] = useState<KeywordGridEntry[]>([]);
   const [clientDataLoading, setClientDataLoading] = useState(false);
   const [livePlaceData, setLivePlaceData] = useState<LivePlaceData | null>(null);
 
@@ -150,6 +163,8 @@ export default function App() {
       setAuditItems([]);
       setReviews([]);
       setPosts([]);
+      setSnapshots([]);
+      setKeywords([]);
       setLivePlaceData(null);
       return;
     }
@@ -159,15 +174,19 @@ export default function App() {
       setClientDataLoading(true);
       setLivePlaceData(null);
       try {
-        const [auditList, revList, postList] = await Promise.all([
+        const [auditList, revList, postList, snapList, kwList] = await Promise.all([
           listAuditItems(user.uid, selectedClientId),
           listLoggedReviews(user.uid, selectedClientId),
           listGooglePosts(user.uid, selectedClientId),
+          listReviewSnapshots(user.uid, selectedClientId),
+          listKeywordGrid(user.uid, selectedClientId),
         ]);
         if (cancelled) return;
         setAuditItems(auditList);
         setReviews(revList);
         setPosts(postList);
+        setSnapshots(snapList);
+        setKeywords(kwList);
       } finally {
         if (!cancelled) setClientDataLoading(false);
       }
@@ -337,6 +356,67 @@ export default function App() {
     setPosts((prev) => prev.filter((p) => p.id !== postId));
   };
 
+  const handleUpsertSnapshot = async (input: {
+    monthKey: string;
+    rating: number;
+    reviewCount: number;
+    note: string;
+  }) => {
+    if (!user || !selectedClient) return;
+    const saved = await upsertReviewSnapshot(user.uid, selectedClient.id, input);
+    setSnapshots((prev) =>
+      [...prev.filter((s) => s.id !== saved.id), saved].sort((a, b) =>
+        a.monthKey.localeCompare(b.monthKey)
+      )
+    );
+    showToast(`Relevé ${saved.monthKey} enregistré.`);
+  };
+
+  const handleDeleteSnapshot = async (snapshotId: string) => {
+    if (!selectedClient) return;
+    await deleteReviewSnapshot(selectedClient.id, snapshotId);
+    setSnapshots((prev) => prev.filter((s) => s.id !== snapshotId));
+    showToast('Relevé mensuel supprimé.');
+  };
+
+  const handleCreateKeyword = async (input: {
+    keyword: string;
+    zoneLabels?: string[];
+    ranks?: number[];
+    checkedDate?: string;
+  }) => {
+    if (!user || !selectedClient) return;
+    const created = await createKeywordGridEntry(user.uid, selectedClient.id, input);
+    setKeywords((prev) => [...prev, created].sort((a, b) => a.keyword.localeCompare(b.keyword, 'fr')));
+    showToast('Mot-clé ajouté à la grille 3×3.');
+  };
+
+  const handleUpdateKeyword = async (
+    keywordId: string,
+    updates: {
+      keyword: string;
+      zoneLabels: string[];
+      ranks: number[];
+      checkedDate: string;
+    }
+  ) => {
+    if (!selectedClient) return;
+    await updateKeywordGridEntry(selectedClient.id, keywordId, updates);
+    setKeywords((prev) =>
+      prev
+        .map((k) => (k.id === keywordId ? {...k, ...updates} : k))
+        .sort((a, b) => a.keyword.localeCompare(b.keyword, 'fr'))
+    );
+    showToast('Position locale mise à jour.');
+  };
+
+  const handleDeleteKeyword = async (keywordId: string) => {
+    if (!selectedClient) return;
+    await deleteKeywordGridEntry(selectedClient.id, keywordId);
+    setKeywords((prev) => prev.filter((k) => k.id !== keywordId));
+    showToast('Mot-clé supprimé.');
+  };
+
   const handleSaveProfile = async (updates: {
     displayName: string;
     agencyName: string;
@@ -353,6 +433,7 @@ export default function App() {
     {key: 'overview', label: 'Synthèse', shortLabel: 'Fiche', icon: LayoutDashboard},
     {key: 'audit', label: 'Audit & NAP', shortLabel: 'Audit', icon: ClipboardCheck},
     {key: 'reviews', label: 'Avis & IA', shortLabel: 'Avis', icon: MessageSquareText},
+    {key: 'growth', label: 'Suivi & Grille', shortLabel: 'Suivi', icon: TrendingUp},
     {key: 'collect', label: 'Collecte & QR', shortLabel: 'QR Code', icon: QrCode},
     {key: 'posts', label: 'Posts Google', shortLabel: 'Posts', icon: Megaphone},
     {key: 'report', label: 'Rapport PDF', shortLabel: 'Rapport', icon: FileText},
@@ -585,7 +666,7 @@ export default function App() {
                   <p className="text-sm text-[#475569] mt-1">{selectedClient.services}</p>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={() => {
@@ -596,6 +677,14 @@ export default function App() {
                   >
                     <Pencil className="w-3.5 h-3.5" />
                     Modifier
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSection('report')}
+                    className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-lg border border-[#CBD5E1] text-[#0F172A] text-xs font-medium hover:bg-[#F8FAFC] cursor-pointer whitespace-nowrap min-h-[42px]"
+                  >
+                    <FileText className="w-4 h-4" />
+                    Rapport PDF
                   </button>
                   <button
                     type="button"
@@ -672,22 +761,27 @@ export default function App() {
               )}
 
               {/* Accès rapides aux modules */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {[
                   {
                     section: 'audit' as AppSection,
                     title: 'Audit & annuaires NAP',
-                    desc: `${selectedClient.auditDoneCount}/${selectedClient.auditTotalCount} points validés · Balise Schema.org incluse`,
+                    desc: `${selectedClient.auditDoneCount}/${selectedClient.auditTotalCount} points validés · Balise Schema.org`,
                   },
                   {
                     section: 'reviews' as AppSection,
                     title: 'Avis & réponses IA',
-                    desc: `${reviews.length} avis suivis · Générateur de réponses en français`,
+                    desc: `${reviews.length} avis suivis · Réponses en français`,
+                  },
+                  {
+                    section: 'growth' as AppSection,
+                    title: 'Suivi & Grille 3×3',
+                    desc: `${snapshots.length} relevé${snapshots.length > 1 ? 's' : ''} mensuel${snapshots.length > 1 ? 's' : ''} · ${keywords.length} mot${keywords.length > 1 ? 's' : ''}-clé${keywords.length > 1 ? 's' : ''}`,
                   },
                   {
                     section: 'posts' as AppSection,
                     title: 'Google Posts & rapport',
-                    desc: `${posts.length} posts préparés · Export PDF client marque blanche`,
+                    desc: `${posts.length} posts préparés · Export PDF marque blanche`,
                   },
                 ].map((card) => (
                   <button
@@ -733,6 +827,24 @@ export default function App() {
             )
           )}
 
+          {selectedClient && section === 'growth' && (
+            clientDataLoading ? (
+              <p className="text-sm text-[#64748B]">Chargement du suivi et de la grille…</p>
+            ) : (
+              <GrowthSection
+                client={selectedClient}
+                livePlaceData={livePlaceData}
+                snapshots={snapshots}
+                keywords={keywords}
+                onUpsertSnapshot={handleUpsertSnapshot}
+                onDeleteSnapshot={handleDeleteSnapshot}
+                onCreateKeyword={handleCreateKeyword}
+                onUpdateKeyword={handleUpdateKeyword}
+                onDeleteKeyword={handleDeleteKeyword}
+              />
+            )
+          )}
+
           {selectedClient && section === 'collect' && (
             <CollectSection
               client={selectedClient}
@@ -760,6 +872,8 @@ export default function App() {
               auditItems={auditItems}
               reviews={reviews}
               posts={posts}
+              snapshots={snapshots}
+              keywords={keywords}
             />
           )}
         </main>

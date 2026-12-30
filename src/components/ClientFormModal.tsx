@@ -2,6 +2,7 @@ import {useState} from 'react';
 import {X} from 'lucide-react';
 import type {LivePlaceData, RooferClient} from '../types';
 import type {CreateClientInput} from '../lib/firestoreService';
+import {extractPlaceId} from '../lib/roofingPresets';
 import {GooglePlaceSearch} from './GooglePlaceSearch';
 
 interface ClientFormModalProps {
@@ -76,7 +77,7 @@ export function ClientFormModal({initialClient, mapsEnabled, onClose, onSave}: C
         website: website.trim(),
         departments: departments.trim(),
         services: services.trim(),
-        placeId: placeId.trim(),
+        placeId: extractPlaceId(placeId),
         siret: siret.trim(),
         manualRating: manualRating ? Number(manualRating.replace(',', '.')) : 0,
         manualReviewCount: manualReviewCount ? Number(manualReviewCount) : 0,
@@ -227,14 +228,14 @@ export function ClientFormModal({initialClient, mapsEnabled, onClose, onSave}: C
 
             <div>
               <label htmlFor="cli-placeid" className="block text-xs font-medium text-[#475569] mb-1">
-                Google Place ID (pour lien d’avis direct)
+                Google Place ID ou lien d’avis Google
               </label>
               <input
                 id="cli-placeid"
                 type="text"
                 value={placeId}
-                onChange={(e) => setPlaceId(e.target.value)}
-                placeholder="ChIJ..."
+                onChange={(e) => setPlaceId(extractPlaceId(e.target.value))}
+                placeholder="ChIJ... ou lien writereview?placeid=..."
                 className="w-full px-3 py-2.5 text-xs font-mono border border-[#CBD5E1] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/20 focus:border-[#1E3A5F]"
               />
             </div>

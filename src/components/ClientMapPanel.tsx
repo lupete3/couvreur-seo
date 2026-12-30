@@ -2,7 +2,7 @@ import {useEffect, useRef, useState} from 'react';
 import {AdvancedMarker, Map as GoogleMap, Pin, useMapsLibrary} from '@vis.gl/react-google-maps';
 import {ExternalLink, Loader2, RefreshCw} from 'lucide-react';
 import type {LivePlaceData, RooferClient} from '../types';
-import {buildGoogleMapsSearchUrl} from '../lib/roofingPresets';
+import {buildGoogleMapsSearchUrl, extractPlaceId} from '../lib/roofingPresets';
 
 interface ClientMapPanelProps {
   client: RooferClient;
@@ -22,7 +22,7 @@ export function ClientMapPanel({client, onLiveDataLoaded}: ClientMapPanelProps) 
   onLoadedRef.current = onLiveDataLoaded;
   const lastKeyRef = useRef<string>('');
 
-  const placeId = client.placeId.trim();
+  const placeId = extractPlaceId(client.placeId);
 
   useEffect(() => {
     if (!placesLibrary || !placeId) {

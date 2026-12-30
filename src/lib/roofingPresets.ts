@@ -35,6 +35,10 @@ export const FIELD_LIMITS = {
   postBody: 2000,
   ctaType: 40,
   targetDate: 30,
+  snapshotNote: 300,
+  keyword: 120,
+  zoneLabel: 40,
+  checkedDate: 20,
 } as const;
 
 export function clampStr(val: string | undefined | null, max: number): string {
@@ -169,15 +173,35 @@ export const REPLY_STATUS_LABELS = {
   repondu: 'Répondu',
 } as const;
 
+export function extractPlaceId(raw: string | undefined | null): string {
+  const input = (raw ?? '').trim();
+  if (!input) return '';
+  if (input.startsWith('http://') || input.startsWith('https://')) {
+    try {
+      const url = new URL(input);
+      const fromParam =
+        url.searchParams.get('placeid') ||
+        url.searchParams.get('query_place_id') ||
+        url.searchParams.get('place_id');
+      if (fromParam) return fromParam.trim();
+    } catch {
+      const match = input.match(/(?:placeid|query_place_id|place_id)=([A-Za-z0-9_-]+)/i);
+      if (match?.[1]) return match[1].trim();
+    }
+  }
+  return input;
+}
+
 export function buildGoogleReviewUrl(placeId: string): string {
-  const clean = placeId.trim();
+  const clean = extractPlaceId(placeId);
   if (!clean) return '';
   return `https://search.google.com/local/writereview?placeid=${encodeURIComponent(clean)}`;
 }
 
 export function buildGoogleMapsSearchUrl(name: string, city: string, placeId?: string): string {
-  if (placeId?.trim()) {
-    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name} ${city}`)}&query_place_id=${encodeURIComponent(placeId.trim())}`;
+  const clean = extractPlaceId(placeId);
+  if (clean) {
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name} ${city}`)}&query_place_id=${encodeURIComponent(clean)}`;
   }
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name} couvreur ${city}`)}`;
 }
@@ -248,3 +272,110 @@ export const SEASONAL_POST_THEMES = [
   'Pose de fenêtre de toit et amélioration de l’étanchéité',
   'Diagnostic après intempéries, vent fort ou grêle',
 ];
+
+export const DEFAULT_ZONE_LABELS = [
+  'Nord-Ouest',
+  'Nord',
+  'Nord-Est',
+  'Ouest',
+  'Centre',
+  'Est',
+  'Sud-Ouest',
+  'Sud',
+  'Sud-Est',
+] as const;
+
+export function buildDefaultRoofingKeywords(city: string): string[] {
+  const cleanCity = (city || '').trim();
+  const suffix = cleanCity ? ` ${cleanCity}` : '';
+  return [
+    `couvreur${suffix}`,
+    `réparation toiture${suffix}`,
+    `urgence fuite toiture${suffix}`,
+    `démoussage toiture${suffix}`,
+    `zingueur${suffix}`,
+  ];
+}
+
+export function formatMonthKeyLabel(monthKey: string): string {
+  const match = monthKey.match(/^(\d{4})-(\d{2})$/);
+  if (!match) return monthKey;
+  const year = Number(match[1]);
+  const month = Number(match[2]) - 1;
+  const date = new Date(year, month, 1);
+  return new Intl.DateTimeFormat('fr-FR', {month: 'short', year: 'numeric'}).format(date);
+}
+
+function escapeCsvCell(value: string | number | null | undefined): string {
+  const str = String(value ?? '');
+  const needsQuotes = /[;"\n\r]/.test(str);
+  const safe = str.replace(/"/g, '""');
+  return needsQuotes ? `"${safe}"` : safe;
+}
+
+export function exportClientsToCsv(clients: RooferClient[]): void {
+  const headers = [
+    'Entreprise',
+    'Statut',
+    'Ville',
+    'Code postal',
+    'Adresse',
+    'Téléphone',
+    'Site web',
+    'Départements / Zones',
+    'Prestations',
+    'Note Google',
+    'Avis Google',
+    'Objectif note',
+    'Checklist validée',
+    'Checklist totale',
+    'Avancement %',
+    'Place ID',
+    'Lien avis Google',
+    'SIRET',
+    'Notes',
+  ];
+
+  const rows = clients.map((c) => {
+    const pct =
+      c.auditTotalCount > 0 ? Math.round((c.auditDoneCount / c.auditTotalCount) * 100) : 0;
+    const reviewUrl = buildGoogleReviewUrl(c.placeId);
+    const ratingStr = c.manualRating > 0 ? c.manualRating.toFixed(1).replace('.', ',') : '';
+    const targetStr = c.targetRating > 0 ? c.targetRating.toFixed(1).replace('.', ',') : '';
+    return [
+      c.name,
+      CLIENT_STATUS_LABELS[c.status],
+      c.city,
+      c.postalCode,
+      c.address,
+      c.phone,
+      c.website,
+      c.departments,
+      c.services,
+      ratingStr,
+      c.manualReviewCount,
+      targetStr,
+      c.auditDoneCount,
+      c.auditTotalCount,
+      `${pct}%`,
+      extractPlaceId(c.placeId),
+      reviewUrl,
+      c.siret,
+      c.notes,
+    ].map(escapeCsvCell);
+  });
+
+  const csvContent =
+    '\uFEFF' + [headers.map(escapeCsvCell).join(';'), ...rows.map((r) => r.join(';'))].join('\r\n');
+  const blob = new Blob([csvContent], {type: 'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const today = new Date().toISOString().slice(0, 10);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `toitlocal-portefeuille-${today}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+

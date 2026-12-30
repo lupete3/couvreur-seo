@@ -112,11 +112,36 @@ export interface LivePlaceData {
   reviews: LiveGoogleReview[];
 }
 
+export interface ReviewSnapshot {
+  id: string;
+  ownerId: string;
+  clientId: string;
+  monthKey: string;
+  rating: number;
+  reviewCount: number;
+  note: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface KeywordGridEntry {
+  id: string;
+  ownerId: string;
+  clientId: string;
+  keyword: string;
+  zoneLabels: string[];
+  ranks: number[];
+  checkedDate: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
 export type AppSection =
   | 'portfolio'
   | 'overview'
   | 'audit'
   | 'reviews'
+  | 'growth'
   | 'collect'
   | 'posts'
   | 'report'

@@ -117,6 +117,38 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "clientId", "title", "body", "ctaType", "status", "targetDate", "createdAt", "updatedAt"]
+    },
+    "ReviewSnapshot": {
+      "title": "ReviewSnapshot",
+      "description": "Relevé mensuel de la note et du volume d'avis Google d'un couvreur.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "monthKey": { "type": "string", "maxLength": 7, "pattern": "^\\d{4}-\\d{2}$" },
+        "rating": { "type": "number" },
+        "reviewCount": { "type": "number" },
+        "note": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "clientId", "monthKey", "rating", "reviewCount", "note", "createdAt", "updatedAt"]
+    },
+    "KeywordGridEntry": {
+      "title": "KeywordGridEntry",
+      "description": "Mot-clé SEO local suivi sur une grille de 9 zones géographiques (3x3).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "keyword": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "zoneLabels": { "type": "array", "description": "9 libellés de zones (3x3)." },
+        "ranks": { "type": "array", "description": "9 positions Google Maps (0 = non classé)." },
+        "checkedDate": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "clientId", "keyword", "zoneLabels", "ranks", "checkedDate", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -139,6 +171,14 @@
     "/clients/{clientId}/posts/{postId}": {
       "schema": { "$ref": "#/entities/GooglePostDraft" },
       "description": "Brouillons et historique des Google Posts saisonniers du client."
+    },
+    "/clients/{clientId}/reviewSnapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/ReviewSnapshot" },
+      "description": "Historique mensuel chiffré des notes et du volume d'avis Google."
+    },
+    "/clients/{clientId}/keywordGrid/{keywordId}": {
+      "schema": { "$ref": "#/entities/KeywordGridEntry" },
+      "description": "Grille locale 3x3 de suivi des mots-clés sur Google Maps."
     }
   }
 }

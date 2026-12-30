@@ -17,15 +17,22 @@ import type {
   AuditStatus,
   ClientStatus,
   GooglePostDraft,
+  KeywordGridEntry,
   LoggedReview,
   PostStatus,
   ReplyStatus,
+  ReviewSnapshot,
   RooferClient,
   UserProfile,
 } from '../types';
 import {OperationType} from '../types';
 import {db, handleFirestoreError} from './firebase';
-import {clampStr, DEFAULT_ROOFING_AUDIT_ITEMS, FIELD_LIMITS} from './roofingPresets';
+import {
+  clampStr,
+  DEFAULT_ROOFING_AUDIT_ITEMS,
+  DEFAULT_ZONE_LABELS,
+  FIELD_LIMITS,
+} from './roofingPresets';
 
 function makeId(prefix: string): string {
   const random = Math.random().toString(36).slice(2, 10);
@@ -439,3 +446,203 @@ export async function deleteGooglePost(clientId: string, postId: string): Promis
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+export async function listReviewSnapshots(
+  ownerId: string,
+  clientId: string
+): Promise<ReviewSnapshot[]> {
+  const path = `clients/${clientId}/reviewSnapshots`;
+  try {
+    const q = query(
+      collection(db, 'clients', clientId, 'reviewSnapshots'),
+      where('ownerId', '==', ownerId),
+      limit(60)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => ({id: d.id, ...(d.data() as Omit<ReviewSnapshot, 'id'>)}))
+      .sort((a, b) => a.monthKey.localeCompare(b.monthKey));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function upsertReviewSnapshot(
+  ownerId: string,
+  clientId: string,
+  input: {
+    monthKey: string;
+    rating: number;
+    reviewCount: number;
+    note: string;
+  }
+): Promise<ReviewSnapshot> {
+  const cleanMonthKey = /^\d{4}-\d{2}$/.test(input.monthKey.trim())
+    ? input.monthKey.trim()
+    : new Date().toISOString().slice(0, 7);
+  const snapshotId = `snap_${cleanMonthKey.replace('-', '_')}`;
+  const rating = Number.isFinite(input.rating)
+    ? Math.round(Math.min(5, Math.max(0, Number(input.rating))) * 10) / 10
+    : 0;
+  const reviewCount = Number.isFinite(input.reviewCount)
+    ? Math.min(1000000, Math.max(0, Math.round(Number(input.reviewCount))))
+    : 0;
+  const note = clampStr(input.note, FIELD_LIMITS.snapshotNote);
+  const docRef = doc(db, 'clients', clientId, 'reviewSnapshots', snapshotId);
+  const path = `clients/${clientId}/reviewSnapshots/${snapshotId}`;
+
+  try {
+    const existing = await getDoc(docRef);
+    if (existing.exists()) {
+      await updateDoc(docRef, {
+        rating,
+        reviewCount,
+        note,
+        updatedAt: serverTimestamp(),
+      });
+      return {
+        id: snapshotId,
+        ownerId,
+        clientId,
+        monthKey: cleanMonthKey,
+        rating,
+        reviewCount,
+        note,
+      };
+    }
+
+    const data = {
+      ownerId,
+      clientId,
+      monthKey: cleanMonthKey,
+      rating,
+      reviewCount,
+      note,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(docRef, data);
+    return {id: snapshotId, ...data};
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteReviewSnapshot(clientId: string, snapshotId: string): Promise<void> {
+  const path = `clients/${clientId}/reviewSnapshots/${snapshotId}`;
+  try {
+    await deleteDoc(doc(db, 'clients', clientId, 'reviewSnapshots', snapshotId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+function normalizeZoneLabels(labels?: string[]): string[] {
+  return Array.from({length: 9}, (_, idx) =>
+    clampStr(labels?.[idx] ?? DEFAULT_ZONE_LABELS[idx], FIELD_LIMITS.zoneLabel) ||
+    DEFAULT_ZONE_LABELS[idx]
+  );
+}
+
+function normalizeRanks(ranks?: number[]): number[] {
+  return Array.from({length: 9}, (_, idx) => {
+    const raw = Number(ranks?.[idx] ?? 0);
+    if (!Number.isFinite(raw)) return 0;
+    return Math.min(100, Math.max(0, Math.round(raw)));
+  });
+}
+
+export async function listKeywordGrid(
+  ownerId: string,
+  clientId: string
+): Promise<KeywordGridEntry[]> {
+  const path = `clients/${clientId}/keywordGrid`;
+  try {
+    const q = query(
+      collection(db, 'clients', clientId, 'keywordGrid'),
+      where('ownerId', '==', ownerId),
+      limit(50)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => {
+        const raw = d.data() as Omit<KeywordGridEntry, 'id'>;
+        return {
+          id: d.id,
+          ...raw,
+          zoneLabels: normalizeZoneLabels(raw.zoneLabels),
+          ranks: normalizeRanks(raw.ranks),
+        };
+      })
+      .sort((a, b) => a.keyword.localeCompare(b.keyword, 'fr'));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function createKeywordGridEntry(
+  ownerId: string,
+  clientId: string,
+  input: {
+    keyword: string;
+    zoneLabels?: string[];
+    ranks?: number[];
+    checkedDate?: string;
+  }
+): Promise<KeywordGridEntry> {
+  const keywordId = makeId('kw');
+  const data = {
+    ownerId,
+    clientId,
+    keyword: clampStr(input.keyword, FIELD_LIMITS.keyword) || 'couvreur',
+    zoneLabels: normalizeZoneLabels(input.zoneLabels),
+    ranks: normalizeRanks(input.ranks),
+    checkedDate: clampStr(
+      input.checkedDate ?? new Date().toISOString().slice(0, 10),
+      FIELD_LIMITS.checkedDate
+    ),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, 'clients', clientId, 'keywordGrid', keywordId), data);
+    return {id: keywordId, ...data};
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `clients/${clientId}/keywordGrid/${keywordId}`);
+  }
+}
+
+export async function updateKeywordGridEntry(
+  clientId: string,
+  keywordId: string,
+  updates: {
+    keyword: string;
+    zoneLabels: string[];
+    ranks: number[];
+    checkedDate: string;
+  }
+): Promise<void> {
+  const path = `clients/${clientId}/keywordGrid/${keywordId}`;
+  try {
+    await updateDoc(doc(db, 'clients', clientId, 'keywordGrid', keywordId), {
+      keyword: clampStr(updates.keyword, FIELD_LIMITS.keyword) || 'couvreur',
+      zoneLabels: normalizeZoneLabels(updates.zoneLabels),
+      ranks: normalizeRanks(updates.ranks),
+      checkedDate: clampStr(updates.checkedDate, FIELD_LIMITS.checkedDate),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteKeywordGridEntry(clientId: string, keywordId: string): Promise<void> {
+  const path = `clients/${clientId}/keywordGrid/${keywordId}`;
+  try {
+    await deleteDoc(doc(db, 'clients', clientId, 'keywordGrid', keywordId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
